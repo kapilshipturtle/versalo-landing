@@ -49,12 +49,15 @@ with sync_playwright() as p:
     check("empty email shows error next to field", pg.inner_text("#email-error").strip() != "", pg.inner_text("#email-error"))
     check("no dataLayer push on invalid", pg.evaluate("(window.dataLayer||[]).length") == 0)
     # invalid emails
-    for bad in ["kapil", "kapil@", "kapil@site", "a b@c.com", "x@y.c"]:
+    for bad in ["kapil", "kapil@", "kapil@site", "a b@c.com", "x@y.c", "a..b@c.com", ".a@b.com", "a@-b.com", "a@b_c.com"]:
         pg.fill("#name", "Kapil")
         pg.fill("#email", bad)
         pg.click("button[type=submit]")
         check(f"invalid email rejected: {bad!r}", pg.inner_text("#email-error").strip() != "" and pg.is_visible("#lead-form"))
     check("name error clears once name is filled", pg.inner_text("#name-error").strip() == "")
+    pg.fill("#email", "kapil@example.com")
+    check("email error clears while typing a valid email", pg.inner_text("#email-error").strip() == "" and pg.get_attribute("#email", "aria-invalid") is None)
+    pg.fill("#email", "bad")
     check("still no dataLayer push after invalid attempts", pg.evaluate("(window.dataLayer||[]).length") == 0)
     # valid
     pg.fill("#email", "kapil@example.com")
@@ -64,6 +67,30 @@ with sync_playwright() as p:
     check("page did not reload", pg.evaluate("window.__noReload === 1"))
     dl = pg.evaluate("JSON.stringify(window.dataLayer)")
     check("dataLayer has exactly one generate_lead push", json.loads(dl) == [{"event": "generate_lead", "plan": "starter"}], dl)
+    ctx.close()
+
+    # valid email formats must be accepted (fresh page each)
+    for good in ["a@b.co", "name+tag@sub.example.co.uk", "USER@EXAMPLE.COM", "  kapil@example.com  ", "user@example.xn--p1ai"]:
+        ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+        pg = ctx.new_page(); pg.goto(url, wait_until="load")
+        pg.fill("#name", "Kapil"); pg.fill("#email", good); pg.click("button[type=submit]")
+        check(f"valid email accepted: {good!r}", pg.is_visible("#success"))
+        ctx.close()
+
+    # double submit pushes once
+    ctx = b.new_context(); pg = ctx.new_page(); pg.goto(url, wait_until="load")
+    pg.fill("#name", "Kapil"); pg.fill("#email", "kapil@example.com")
+    pg.evaluate("() => { const f=document.getElementById('lead-form'); f.requestSubmit(); f.requestSubmit(); }")
+    check("double submit pushes generate_lead only once", pg.evaluate("window.dataLayer.length") == 1)
+    check("inputs have no name attribute (no PII in URL if JS is off)", pg.evaluate("[...document.querySelectorAll('#lead-form input')].every(i => !i.name)"))
+    check("success region is a polite live region", pg.get_attribute("#success", "aria-live") == "polite")
+    ctx.close()
+
+    # JS disabled: native validation, no PII in URL
+    ctx = b.new_context(java_script_enabled=False); pg = ctx.new_page(); pg.goto(url, wait_until="load")
+    pg.fill("#name", "Kapil"); pg.fill("#email", "kapil@example.com"); pg.click("button[type=submit]")
+    pg.wait_for_timeout(500)
+    check("JS off: email never appears in the URL", "kapil" not in pg.url, pg.url)
     ctx.close()
     b.close()
 
