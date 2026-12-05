@@ -1,0 +1,60 @@
+name: Checks
+
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    name: Page checks (this commit)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Serve the page
+        run: |
+          python -m http.server 8000 > /tmp/http.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8000/ && exit 0
+            sleep 1
+          done
+          echo "Server did not answer on port 8000"; cat /tmp/http.log; exit 1
+
+      - name: Run the checks
+        run: python tests/check_page.py http://localhost:8000/
+
+  live:
+    name: Page checks (live site)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Run the checks against the live page
+        run: python tests/check_page.py https://kapilshipturtle.github.io/versalo-landing/
