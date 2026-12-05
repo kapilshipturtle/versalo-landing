@@ -90,7 +90,7 @@ with sync_playwright() as p:
     ctx = b.new_context(java_script_enabled=False); pg = ctx.new_page(); pg.goto(url, wait_until="load")
     pg.fill("#name", "Kapil"); pg.fill("#email", "kapil@example.com"); pg.click("button[type=submit]")
     pg.wait_for_timeout(500)
-    check("JS off: email never appears in the URL", "kapil" not in pg.url, pg.url)
+    check("JS off: email never appears in the URL", "example.com" not in pg.url and "%40" not in pg.url, pg.url)
     ctx.close()
     b.close()
 
