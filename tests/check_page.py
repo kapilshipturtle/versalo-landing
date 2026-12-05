@@ -82,7 +82,7 @@ with sync_playwright() as p:
     pg.fill("#name", "Kapil"); pg.fill("#email", "kapil@example.com")
     pg.evaluate("() => { const f=document.getElementById('lead-form'); f.requestSubmit(); f.requestSubmit(); }")
     check("double submit pushes generate_lead only once", pg.evaluate("window.dataLayer.length") == 1)
-    check("inputs have no name attribute (no PII in URL if JS is off)", pg.evaluate("[...document.querySelectorAll('#lead-form input')].every(i => !i.name)"))
+    check("inputs named name/email and form uses POST (no PII in URL if JS is off)", pg.evaluate("document.querySelector('input[name=name]') !== null && document.querySelector('input[name=email][type=email]') !== null && document.getElementById('lead-form').method === 'post'"))
     check("success region is a polite live region", pg.get_attribute("#success", "aria-live") == "polite")
     ctx.close()
 
